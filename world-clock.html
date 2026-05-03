@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World Clock</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #faf8f4;
+  --bg2: #f2ede4;
+  --surface: #ffffff;
+  --border: #e0d8cc;
+  --border2: #c8bfb0;
+  --text: #1a1714;
+  --text2: #6b6258;
+  --text3: #a09488;
+  --accent: #c4783a;
+  --accent2: #2b4c7e;
+  --night: #1a2540;
+  --day: #e8f0fa;
+  --eve: #f5e6d0;
+  --mono: 'DM Mono', monospace;
+  --serif: 'DM Serif Display', serif;
+  --sans: 'DM Sans', sans-serif;
+  --card-w: 260px;
+}
+
+body {
+  background: var(--bg);
+  font-family: var(--sans);
+  min-height: 100vh;
+  color: var(--text);
+}
+
+/* subtle grain overlay */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 0;
+}
+
+.app { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 40px 32px 60px; }
+
+/* Header */
+header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 40px; flex-wrap: wrap; gap: 16px; }
+.header-left h1 { font-family: var(--serif); font-size: 42px; font-weight: 400; letter-spacing: -0.01em; line-height: 1; color: var(--text); }
+.header-left p { font-size: 13px; color: var(--text3); margin-top: 6px; font-weight: 300; letter-spacing: 0.04em; }
+.utc-badge {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text2);
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  padding: 6px 14px;
+  border-radius: 20px;
+  letter-spacing: 0.05em;
+}
+
+/* Add city bar */
+.add-bar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 36px;
+  flex-wrap: wrap;
+}
+.search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 220px;
+  max-width: 380px;
+}
+.search-input {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-family: var(--sans);
+  font-size: 14px;
+  color: var(--text);
+  outline: none;
+  transition: border 0.2s;
+}
+.search-input:focus { border-color: var(--accent); }
+.search-input::placeholder { color: var(--text3); }
+
+.dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0; right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+  z-index: 100;
+  max-height: 240px;
+  overflow-y: auto;
+  display: none;
+}
+.dropdown.open { display: block; }
+.dd-item {
+  padding: 10px 16px;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--bg2);
+  transition: background 0.1s;
+}
+.dd-item:last-child { border-bottom: none; }
+.dd-item:hover { background: var(--bg2); }
+.dd-city { font-weight: 500; color: var(--text); }
+.dd-tz { font-family: var(--mono); font-size: 11px; color: var(--text3); }
+
+.add-btn {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 20px;
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+  white-space: nowrap;
+}
+.add-btn:hover { background: #b36a30; }
+.add-btn:active { transform: scale(0.97); }
+
+/* Clock grid */
+.clock-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+/* Clock card */
+.clock-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  width: var(--card-w);
+  padding: 24px 20px 20px;
+  position: relative;
+  animation: cardIn 0.35s cubic-bezier(0.34,1.56,0.64,1) both;
+  transition: box-shadow 0.2s;
+}
+.clock-card:hover { box-shadow: 0 6px 24px rgba(0,0,0,0.07); }
+
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); }
+  to   { opacity: 1; transform: none; }
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 18px;
+}
+.city-name {
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 400;
+  color: var(--text);
+  line-height: 1.1;
+}
+.country-name {
+  font-size: 11px;
+  color: var(--text3);
+  margin-top: 3px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.remove-btn {
+  background: none;
+  border: none;
+  color: var(--text3);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  transition: color 0.15s, background 0.15s;
+  flex-shrink: 0;
+}
+.remove-btn:hover { color: #c0392b; background: #fdecea; }
+
+/* Analog clock */
+.analog-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+.clock-face {
+  width: 140px; height: 140px;
+  border-radius: 50%;
+  border: 2px solid var(--border2);
+  background: var(--bg);
+  position: relative;
+  box-shadow: inset 0 2px 8px rgba(0,0,0,0.06), 0 2px 8px rgba(0,0,0,0.04);
+}
+.clock-face.night-face { background: var(--night); border-color: #3a4a6a; }
+.clock-face.eve-face   { background: var(--eve); }
+.clock-face.day-face   { background: var(--day); }
+
+/* tick marks */
+.tick {
+  position: absolute;
+  width: 1px;
+  background: var(--border2);
+  top: 50%; left: 50%;
+  transform-origin: bottom center;
+}
+.tick.major { width: 2px; height: 10px; margin-left: -1px; margin-top: -70px; background: var(--text2); }
+.tick.minor { width: 1px; height: 5px;  margin-left: -0.5px; margin-top: -70px; background: var(--border2); }
+.night-face .tick.major { background: #8899bb; }
+.night-face .tick.minor { background: #3a4a6a; }
+
+/* hands */
+.hand {
+  position: absolute;
+  bottom: 50%; left: 50%;
+  transform-origin: bottom center;
+  border-radius: 4px 4px 0 0;
+}
+.hand-hour {
+  width: 4px; height: 36px;
+  margin-left: -2px;
+  background: var(--text);
+}
+.hand-min {
+  width: 3px; height: 50px;
+  margin-left: -1.5px;
+  background: var(--text);
+}
+.hand-sec {
+  width: 1.5px; height: 56px;
+  margin-left: -0.75px;
+  background: var(--accent);
+}
+.night-face .hand-hour,
+.night-face .hand-min { background: #e8eaf0; }
+
+.center-dot {
+  position: absolute;
+  width: 8px; height: 8px;
+  background: var(--accent);
+  border-radius: 50%;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+}
+
+/* Digital readout */
+.digital-time {
+  font-family: var(--mono);
+  font-size: 26px;
+  font-weight: 400;
+  text-align: center;
+  color: var(--text);
+  letter-spacing: 0.04em;
+  line-height: 1;
+  margin-bottom: 6px;
+}
+.digital-date {
+  font-size: 11px;
+  text-align: center;
+  color: var(--text3);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+/* Status strip */
+.status-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid var(--bg2);
+}
+.offset-badge {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text3);
+  background: var(--bg2);
+  padding: 3px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+}
+.day-indicator {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.ind-day   { background: #e8f4e8; color: #2d6a2d; }
+.ind-night { background: #e8ecf4; color: #2b4c7e; }
+.ind-eve   { background: #f9eee0; color: #8a4a10; }
+.ind-dawn  { background: #fde8f0; color: #8a1a48; }
+
+/* Empty state */
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text3);
+  width: 100%;
+}
+.empty-state .big { font-family: var(--serif); font-size: 32px; color: var(--text2); margin-bottom: 10px; }
+.empty-state p { font-size: 13px; }
+
+/* Divider */
+.section-label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text3);
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.section-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="header-left">
+      <h1>World Clocks</h1>
+      <p>Live time comparison across cities</p>
+    </div>
+    <div class="utc-badge" id="utc-badge">UTC —</div>
+  </header>
+
+  <div class="add-bar">
+    <div class="search-wrap">
+      <input class="search-input" id="search-input" type="text" placeholder="Search city or country…" autocomplete="off">
+      <div class="dropdown" id="dropdown"></div>
+    </div>
+    <button class="add-btn" id="add-btn">+ Add City</button>
+  </div>
+
+  <div class="section-label">Active clocks</div>
+  <div class="clock-grid" id="clock-grid"></div>
+
+</div>
+
+<script>
+// ── City database ──────────────────────────────────────────────────────────
+const CITIES = [
+  { city:'Tokyo',        country:'Japan',           tz:'Asia/Tokyo' },
+  { city:'Paris',        country:'France',          tz:'Europe/Paris' },
+  { city:'New York',     country:'United States',   tz:'America/New_York' },
+  { city:'London',       country:'United Kingdom',  tz:'Europe/London' },
+  { city:'Los Angeles',  country:'United States',   tz:'America/Los_Angeles' },
+  { city:'Chicago',      country:'United States',   tz:'America/Chicago' },
+  { city:'Dubai',        country:'UAE',             tz:'Asia/Dubai' },
+  { city:'Singapore',    country:'Singapore',       tz:'Asia/Singapore' },
+  { city:'Sydney',       country:'Australia',       tz:'Australia/Sydney' },
+  { city:'Mumbai',       country:'India',           tz:'Asia/Kolkata' },
+  { city:'Delhi',        country:'India',           tz:'Asia/Kolkata' },
+  { city:'Beijing',      country:'China',           tz:'Asia/Shanghai' },
+  { city:'Shanghai',     country:'China',           tz:'Asia/Shanghai' },
+  { city:'Seoul',        country:'South Korea',     tz:'Asia/Seoul' },
+  { city:'Moscow',       country:'Russia',          tz:'Europe/Moscow' },
+  { city:'Berlin',       country:'Germany',         tz:'Europe/Berlin' },
+  { city:'Rome',         country:'Italy',           tz:'Europe/Rome' },
+  { city:'Madrid',       country:'Spain',           tz:'Europe/Madrid' },
+  { city:'Amsterdam',    country:'Netherlands',     tz:'Europe/Amsterdam' },
+  { city:'Zurich',       country:'Switzerland',     tz:'Europe/Zurich' },
+  { city:'Stockholm',    country:'Sweden',          tz:'Europe/Stockholm' },
+  { city:'Cairo',        country:'Egypt',           tz:'Africa/Cairo' },
+  { city:'Lagos',        country:'Nigeria',         tz:'Africa/Lagos' },
+  { city:'Nairobi',      country:'Kenya',           tz:'Africa/Nairobi' },
+  { city:'São Paulo',    country:'Brazil',          tz:'America/Sao_Paulo' },
+  { city:'Buenos Aires', country:'Argentina',       tz:'America/Argentina/Buenos_Aires' },
+  { city:'Mexico City',  country:'Mexico',          tz:'America/Mexico_City' },
+  { city:'Toronto',      country:'Canada',          tz:'America/Toronto' },
+  { city:'Vancouver',    country:'Canada',          tz:'America/Vancouver' },
+  { city:'Karachi',      country:'Pakistan',        tz:'Asia/Karachi' },
+  { city:'Dhaka',        country:'Bangladesh',      tz:'Asia/Dhaka' },
+  { city:'Jakarta',      country:'Indonesia',       tz:'Asia/Jakarta' },
+  { city:'Bangkok',      country:'Thailand',        tz:'Asia/Bangkok' },
+  { city:'Kuala Lumpur', country:'Malaysia',        tz:'Asia/Kuala_Lumpur' },
+  { city:'Manila',       country:'Philippines',     tz:'Asia/Manila' },
+  { city:'Riyadh',       country:'Saudi Arabia',    tz:'Asia/Riyadh' },
+  { city:'Istanbul',     country:'Turkey',          tz:'Europe/Istanbul' },
+  { city:'Tel Aviv',     country:'Israel',          tz:'Asia/Jerusalem' },
+  { city:'Johannesburg', country:'South Africa',    tz:'Africa/Johannesburg' },
+  { city:'Casablanca',   country:'Morocco',         tz:'Africa/Casablanca' },
+  { city:'Athens',       country:'Greece',          tz:'Europe/Athens' },
+  { city:'Warsaw',       country:'Poland',          tz:'Europe/Warsaw' },
+  { city:'Vienna',       country:'Austria',         tz:'Europe/Vienna' },
+  { city:'Helsinki',     country:'Finland',         tz:'Europe/Helsinki' },
+  { city:'Oslo',         country:'Norway',          tz:'Europe/Oslo' },
+  { city:'Copenhagen',   country:'Denmark',         tz:'Europe/Copenhagen' },
+  { city:'Lisbon',       country:'Portugal',        tz:'Europe/Lisbon' },
+  { city:'Dublin',       country:'Ireland',         tz:'Europe/Dublin' },
+  { city:'Auckland',     country:'New Zealand',     tz:'Pacific/Auckland' },
+  { city:'Honolulu',     country:'United States',   tz:'Pacific/Honolulu' },
+  { city:'Chennai',      country:'India',           tz:'Asia/Kolkata' },
+  { city:'Kolkata',      country:'India',           tz:'Asia/Kolkata' },
+];
+
+let active = [
+  { ...CITIES.find(c => c.city === 'Tokyo'),  id: uid() },
+  { ...CITIES.find(c => c.city === 'Paris'),  id: uid() },
+  { ...CITIES.find(c => c.city === 'New York'), id: uid() },
+];
+let selected = null;
+
+function uid() { return Math.random().toString(36).slice(2); }
+
+// ── Search / dropdown ──────────────────────────────────────────────────────
+const searchInput = document.getElementById('search-input');
+const dropdown    = document.getElementById('dropdown');
+const addBtn      = document.getElementById('add-btn');
+
+searchInput.addEventListener('input', () => {
+  const q = searchInput.value.trim().toLowerCase();
+  selected = null;
+  if (!q) { dropdown.classList.remove('open'); return; }
+  const matches = CITIES.filter(c =>
+    c.city.toLowerCase().includes(q) || c.country.toLowerCase().includes(q)
+  ).slice(0, 10);
+  if (!matches.length) { dropdown.classList.remove('open'); return; }
+  dropdown.innerHTML = matches.map(c => `
+    <div class="dd-item" data-tz="${c.tz}" data-city="${c.city}" data-country="${c.country}">
+      <span class="dd-city">${c.city}<br><span style="font-weight:300;color:var(--text3);font-size:11px;">${c.country}</span></span>
+      <span class="dd-tz">${c.tz.split('/')[1]?.replace(/_/g,' ') || c.tz}</span>
+    </div>`).join('');
+  dropdown.classList.add('open');
+  dropdown.querySelectorAll('.dd-item').forEach(el => {
+    el.addEventListener('click', () => {
+      selected = { city: el.dataset.city, country: el.dataset.country, tz: el.dataset.tz };
+      searchInput.value = el.dataset.city + ', ' + el.dataset.country;
+      dropdown.classList.remove('open');
+    });
+  });
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-wrap')) dropdown.classList.remove('open');
+});
+
+addBtn.addEventListener('click', () => {
+  if (!selected) return;
+  active.push({ ...selected, id: uid() });
+  selected = null;
+  searchInput.value = '';
+  renderCards();
+});
+
+searchInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && selected) addBtn.click();
+});
+
+// ── Build tick marks ───────────────────────────────────────────────────────
+function buildFace(canvas) {
+  for (let i = 0; i < 60; i++) {
+    const t = document.createElement('div');
+    const isMajor = i % 5 === 0;
+    t.className = 'tick ' + (isMajor ? 'major' : 'minor');
+    t.style.transform = `rotate(${i * 6}deg)`;
+    canvas.appendChild(t);
+  }
+}
+
+// ── Day period ──────────────────────────────────────────────────────────────
+function dayPeriod(h) {
+  if (h >= 6  && h < 12) return { label:'Morning', cls:'ind-day',   face:'day-face' };
+  if (h >= 12 && h < 18) return { label:'Afternoon',cls:'ind-day',  face:'day-face' };
+  if (h >= 18 && h < 21) return { label:'Evening',  cls:'ind-eve',  face:'eve-face' };
+  if (h >= 21 || h < 5 ) return { label:'Night',    cls:'ind-night',face:'night-face' };
+  return                         { label:'Dawn',     cls:'ind-dawn', face:'day-face' };
+}
+
+// ── UTC offset string ───────────────────────────────────────────────────────
+function getOffset(tz) {
+  try {
+    const now = new Date();
+    const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+    const tzDate = new Date(now.toLocaleString('en-US', { timeZone: tz }));
+    const diff = Math.round((tzDate - new Date(now.toLocaleString('en-US', { timeZone: 'UTC' }))) / 60000);
+    const sign = diff >= 0 ? '+' : '-';
+    const h = Math.floor(Math.abs(diff) / 60).toString().padStart(2,'0');
+    const m = (Math.abs(diff) % 60).toString().padStart(2,'0');
+    return `UTC${sign}${h}:${m}`;
+  } catch { return 'UTC'; }
+}
+
+// ── Render all cards ────────────────────────────────────────────────────────
+function renderCards() {
+  const grid = document.getElementById('clock-grid');
+  grid.innerHTML = '';
+  if (!active.length) {
+    grid.innerHTML = `<div class="empty-state"><div class="big">No clocks yet</div><p>Search for a city above to get started.</p></div>`;
+    return;
+  }
+  active.forEach(entry => {
+    const card = document.createElement('div');
+    card.className = 'clock-card';
+    card.dataset.id = entry.id;
+    card.innerHTML = `
+      <div class="card-header">
+        <div>
+          <div class="city-name">${entry.city}</div>
+          <div class="country-name">${entry.country}</div>
+        </div>
+        <button class="remove-btn" title="Remove" onclick="removeCity('${entry.id}')">×</button>
+      </div>
+      <div class="analog-wrap">
+        <div class="clock-face" id="face-${entry.id}">
+          <div class="hand hand-hour" id="hour-${entry.id}"></div>
+          <div class="hand hand-min"  id="min-${entry.id}"></div>
+          <div class="hand hand-sec"  id="sec-${entry.id}"></div>
+          <div class="center-dot"></div>
+        </div>
+      </div>
+      <div class="digital-time" id="dtime-${entry.id}">--:--:--</div>
+      <div class="digital-date" id="ddate-${entry.id}">--- -- ----</div>
+      <div class="status-strip">
+        <span class="offset-badge" id="offset-${entry.id}">UTC</span>
+        <span class="day-indicator" id="period-${entry.id}">—</span>
+      </div>`;
+    grid.appendChild(card);
+    buildFace(document.getElementById(`face-${entry.id}`));
+    document.getElementById(`offset-${entry.id}`).textContent = getOffset(entry.tz);
+  });
+}
+
+// ── Remove city ─────────────────────────────────────────────────────────────
+function removeCity(id) {
+  active = active.filter(c => c.id !== id);
+  renderCards();
+}
+
+// ── Tick ────────────────────────────────────────────────────────────────────
+function tick() {
+  const now = new Date();
+
+  // UTC badge
+  const utcStr = now.toLocaleTimeString('en-GB', { timeZone:'UTC', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12: false });
+  document.getElementById('utc-badge').textContent = 'UTC ' + utcStr;
+
+  active.forEach(entry => {
+    try {
+      const tzNow = new Date(now.toLocaleString('en-US', { timeZone: entry.tz }));
+      const h = tzNow.getHours();
+      const m = tzNow.getMinutes();
+      const s = tzNow.getSeconds();
+      const ms = now.getMilliseconds();
+
+      // Smooth second hand
+      const secDeg  = (s + ms/1000) * 6;
+      const minDeg  = (m + s/60) * 6;
+      const hourDeg = ((h % 12) + m/60) * 30;
+
+      const hEl = document.getElementById(`hour-${entry.id}`);
+      const mEl = document.getElementById(`min-${entry.id}`);
+      const sEl = document.getElementById(`sec-${entry.id}`);
+      if (hEl) hEl.style.transform = `translateX(-50%) rotate(${hourDeg}deg)`;
+      if (mEl) mEl.style.transform = `translateX(-50%) rotate(${minDeg}deg)`;
+      if (sEl) sEl.style.transform = `translateX(-50%) rotate(${secDeg}deg)`;
+
+      // Digital
+      const timeStr = tzNow.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit', second:'2-digit', hour12: false });
+      const dateStr = tzNow.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short', year:'numeric' });
+      const dtEl = document.getElementById(`dtime-${entry.id}`);
+      const ddEl = document.getElementById(`ddate-${entry.id}`);
+      if (dtEl) dtEl.textContent = timeStr;
+      if (ddEl) ddEl.textContent = dateStr;
+
+      // Period
+      const { label, cls, face } = dayPeriod(h);
+      const pEl  = document.getElementById(`period-${entry.id}`);
+      const fEl  = document.getElementById(`face-${entry.id}`);
+      if (pEl)  { pEl.className = 'day-indicator ' + cls; pEl.textContent = label; }
+      if (fEl)  { fEl.className = 'clock-face ' + face; }
+
+    } catch(e) {}
+  });
+}
+
+// ── Init ────────────────────────────────────────────────────────────────────
+renderCards();
+tick();
+setInterval(tick, 100);
+</script>
+</body>
+</html>
